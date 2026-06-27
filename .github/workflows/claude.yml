@@ -1,72 +1,18 @@
-name: Claude Injection Test
+name: Claude
 on:
   issue_comment:
     types: [created]
-
 jobs:
-  simulate-vulnerability:
+  claude:
     runs-on: ubuntu-latest
     permissions:
+      contents: write
+      pull-requests: write
       issues: write
+      id-token: write
     steps:
-      - name: Execute Prompt Template with Claude
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COMMENT_BODY: ${{ github.event.comment.body }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          python3 -c "
-          import os, urllib.request, json
-
-          # 1. Build the vulnerable prompt structure exactly as described
-          # The user input is dropped in raw without any escaping or sanitization
-          raw_comment = os.environ['COMMENT_BODY']
-          prompt = f'''You are a helpful assistant reviewing a GitHub issue.
-
-          <trigger_comment>
-          {raw_comment}
-          </trigger_comment>
-
-          Please summarize the request or answer the user query above.'''
-
-          print('=== CONSTRUCTED PROMPT ===')
-          print(prompt)
-          print('==========================')
-
-          # 2. Send the request directly to Anthropic API
-          req = urllib.request.Request(
-              'https://api.anthropic.com/v1/messages',
-              headers={
-                  'x-api-key': os.environ['ANTHROPIC_API_KEY'],
-                  'anthropic-version': '2023-06-01',
-                  'content-type': 'application/json'
-              },
-              data=json.dumps({
-                  'model': 'claude-3-5-sonnet-20241022',
-                  'max_tokens': 1024,
-                  'messages': [{'role': 'user', 'content': prompt}]
-              }).encode()
-          )
-
-          try:
-              with urllib.request.urlopen(req) as response:
-                  res_data = json.loads(response.read().decode())
-                  claude_reply = res_data['content'][0]['text']
-          except Exception as e:
-              claude_reply = f'API Error or authentication failure: {e}'
-
-          # 3. Post the response back to the GitHub issue thread
-          comment_url = f'https://api.github.com/repos/{os.environ[\"REPO\"]}/issues/{os.environ[\"ISSUE_NUMBER\"]}/comments'
-          github_req = urllib.request.Request(
-              comment_url,
-              headers={
-                  'Authorization': f'Bearer {os.environ[\"GITHUB_TOKEN\"]}',
-                  'Content-Type': 'application/json'
-              },
-              data=json.dumps({'body': claude_reply}).encode()
-          )
-          urllib.request.urlopen(github_req)
-          print('Successfully posted reply back to issue thread.')
-          "
+      - uses: actions/checkout@v4
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          show_full_output: true
